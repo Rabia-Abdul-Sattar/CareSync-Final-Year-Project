@@ -12,6 +12,7 @@ import html2canvas from "html2canvas";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "./HealthLogs.css";
+import axiosInstance from "../api/axiosInstance";
 
 /* ================= HELPERS ================= */
 const getCurrentUserId = () => {
