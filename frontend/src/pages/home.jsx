@@ -137,7 +137,7 @@ const Home = () => {
           boxShadow: '0 20px 60px rgba(0,0,0,0.12)'
         }}>
           <img 
-            src="/src/assets/caresync-hero.png"
+            src="/src/assets/caresync.png"
             alt="Caregiver checking blood pressure of elderly woman"
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
