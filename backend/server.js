@@ -19,8 +19,6 @@ import eventRoutes from "./routes/eventRoutes.js";
 import calendarRoutes from "./routes/calendarRoutes.js";
 import healthLogRoutes from "./routes/healthLogRoutes.js";
 import syncRoutes from "./routes/syncRoutes.js";
-
-
 import reminderRoutes from "./routes/reminderRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
 import aiRoutes from "./routes/aiRoutes.js";
@@ -46,13 +44,15 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ✅ CREATE APP FIRST
+// ✅ CREATE APP
 const app = express();
 
-// ✅ CORS
+// ✅ CORS — FIXED
 const allowedOrigins = [
-//"http://localhost:5173"
-  "https://caresyncare-rouge.vercel.app/"
+  "http://localhost:5173",
+  "http://localhost:3000",
+  "https://caresyncare-rouge.vercel.app",
+  "https://caresync-final-year-project-software-engineering-production.up.railway.app"
 ];
 
 app.use(cors({
@@ -75,13 +75,14 @@ mongoose.connect(process.env.MONGO_URI)
   .then(() => console.log("✅ MongoDB connected"))
   .catch(err => console.error(err));
 
-//schdueler
+// Scheduler
 cron.schedule("0 9 * * 0", async () => {
   console.log("📊 Running Weekly Reports...");
   await generateWeeklyReports();
 });
 startReminderJob();
-// Health Check / Root Route
+
+// ✅ ROUTES
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -89,34 +90,34 @@ app.get("/", (req, res) => {
     environment: process.env.NODE_ENV || "production",
   });
 });
+
 app.get("/health", (req, res) => {
   res.status(200).json({
     status: "OK",
     timestamp: new Date(),
   });
 });
+
 app.get("/test-email", async (req, res) => {
   try {
     await sendEmail({
-      to: "mnazal250@gmail.com", // replace with your email if needed
+      to: "mnazal250@gmail.com",
       subject: "CareSync Email Test",
       text: "🎉 Congratulations! CareSync email service is working correctly.",
     });
-
     res.status(200).json({
       success: true,
       message: "Test email sent successfully",
     });
   } catch (error) {
     console.error("❌ Test email failed:", error);
-
     res.status(500).json({
       success: false,
       error: error.message,
     });
   }
 });
-// ✅ ROUTES
+
 app.use("/api/auth", authRoutes);
 app.use("/api/password", passwordRoutes);
 app.use("/api/family", familyRoutes);
@@ -128,8 +129,6 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/forum", forumRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/sync", syncRoutes);
-
-
 app.use("/api/reminders", reminderRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/notes", noteRoutes);
@@ -142,15 +141,14 @@ app.use("/api", nursebookingRoutes);
 // Static
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
-// ✅ CREATE SERVER FROM APP
+// ✅ SERVER
 const server = http.createServer(app);
 
-// ✅ INIT SOCKET
+// ✅ SOCKET
 initSocket(server);
 
-// ✅ ONLY THIS LISTEN (IMPORTANT)
+// ✅ LISTEN
 const PORT = process.env.PORT || 5000;
-
 server.listen(PORT, () => {
   console.log(`🚀 Server + Socket running on port ${PORT}`);
 });
