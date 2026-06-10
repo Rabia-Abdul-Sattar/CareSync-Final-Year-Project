@@ -49,16 +49,10 @@ const app = express();
 
 // ✅ CORS — FIXED
 const allowedOrigins = [
-<<<<<<< HEAD
- 
-  //"http://localhost:5173"
-  "https://caresyncare-rouge.vercel.app/"
-=======
   "http://localhost:5173",
   "http://localhost:3000",
   "https://caresyncare-rouge.vercel.app",
   "https://caresync-final-year-project-software-engineering-production.up.railway.app"
->>>>>>> 3ccc1e01302bc4fcb71db165511a122e168cffc5
 ];
 
 app.use(cors({
