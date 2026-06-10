@@ -51,9 +51,9 @@ const app = express();
 
 // ✅ CORS
 const allowedOrigins = [
-  // "https://caresyncare.vercel.app",
-  // "https://caresynccare.vercel.app",
-  "http://localhost:5173"
+ 
+  //"http://localhost:5173"
+  "https://caresyncare-rouge.vercel.app/"
 ];
 
 app.use(cors({
