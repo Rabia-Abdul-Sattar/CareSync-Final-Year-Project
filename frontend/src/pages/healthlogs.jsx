@@ -84,6 +84,9 @@ export default function HealthLogs() {
   const [aiInsights, setAiInsights] = useState([]);
   const [aiLoading, setAiLoading] = useState(false);
 
+  // 🚨 Emergency detection state — kaunsa log abhi check ho raha hai
+  const [emergencyChecking, setEmergencyChecking] = useState(null);
+
   const [vitalsForm, setVitalsForm] = useState({
     systolic: "", diastolic: "", sugar: "", weight: "", heartRate: ""
   });
@@ -134,6 +137,42 @@ export default function HealthLogs() {
     loadLogs();
   }, [selectedFamily]);
 
+  /* ================= EMERGENCY AI CHECK ================= */
+  // logId diya ho to specific log/family check hoga (manual "Alert" click se),
+  // warna logged-in user ke apne latest logs check honge (auto, vitals save ke baad).
+  const checkEmergency = async (logId = null) => {
+    try {
+      setEmergencyChecking(logId || "latest");
+ 
+      const url = logId
+        ? `/api/healthlogs/emergency/detect/${logId}`
+        : `/api/healthlogs/emergency/detect`;
+
+      const res = await API.get(url);
+      const data = res.data;
+
+      if (data.isEmergency) {
+        toast.error(
+          `🚨 ${data.emergencyLevel || "Emergency"} detected! An alert email has been sent to the family.`,
+          { autoClose: 6000 }
+        );
+      } else if (data.message) {
+        // e.g. "No recent health logs found."
+        toast.info(data.message);
+      } else {
+        toast.success("✅ Vitals normal — no emergency detected.");
+      }
+
+      return data;
+    } catch (err) {
+      console.error("Emergency check error:", err);
+      toast.error("Emergency check fail ho gaya. Dobara try karein.");
+      return null;
+    } finally {
+      setEmergencyChecking(null);
+    }
+  };
+
   /* ================= SAVE VITALS ================= */
   const saveVitals = async () => {
     const payload = {
@@ -164,11 +203,21 @@ export default function HealthLogs() {
     setLoading(true);
     try {
       const res = await API.post("/api/healthlogs", payload);
-      setLogs(prev => [res.data.log || res.data, ...prev]);
+      const newLog = res.data.log || res.data;
+
+      setLogs(prev => [newLog, ...prev]);
       setVitalsForm({ systolic: "", diastolic: "", sugar: "", weight: "", heartRate: "" });
       setNoteText("");
       setShowAddVitalsModal(false);
       toast.success("Vitals logged successfully!");
+
+      // 🤖 Naya vital save hone ke baad automatically AI emergency check karo.
+      // Agar AI ko emergency lage to backend khud family ko email bhej dega.
+      if (newLog?._id) {
+        checkEmergency(newLog._id);
+      } else {
+        checkEmergency(); // fallback: logged-in user ke latest logs check karo
+      }
     } catch (err) {
       console.error("Error saving vitals:", err);
       toast.error("Failed to save vitals");
@@ -362,6 +411,7 @@ export default function HealthLogs() {
                   const s = Number(log.vitals?.bloodPressure?.systolic || 0);
                   const sugar = Number(log.vitals?.sugar || 0);
                   const isCritical = s >= 140 || sugar >= 200;
+                  const isThisChecking = emergencyChecking === log._id;
                   return (
                     <div className={`activity-row-card ${isCritical ? 'status-alert' : 'status-stable'}`} key={log._id}>
                       <div className="status-strip"></div>
@@ -382,7 +432,23 @@ export default function HealthLogs() {
                           <div className="vital-item"><label>HR</label><div className="value-group"><span className="big-val">{log.vitals?.heartRate || "--"}</span><span className="unit-text">BPM</span></div></div>
                           <div className="vital-item"><label>Weight</label><div className="value-group"><span className="big-val">{log.vitals?.weight || "--"}</span><span className="unit-text">kg</span></div></div>
                         </div>
-                        <div className="col-status-icon">{isCritical ? <div className="status-pill alert"><LuCircleAlert size={12} /> Alert</div> : <div className="status-pill stable"><LuCircleCheck size={12} /> Stable</div>}</div>
+                        <div className="col-status-icon">
+                          {isCritical ? (
+                            <button
+                              type="button"
+                              className="status-pill alert"
+                              onClick={() => checkEmergency(log._id)}
+                              disabled={isThisChecking}
+                              style={{ border: "none", cursor: isThisChecking ? "not-allowed" : "pointer" }}
+                              title="AI se emergency verify karein aur family ko alert email bhejein"
+                            >
+                              <LuCircleAlert size={12} />{" "}
+                              {isThisChecking ? "Checking..." : "Alert"}
+                            </button>
+                          ) : (
+                            <div className="status-pill stable"><LuCircleCheck size={12} /> Stable</div>
+                          )}
+                        </div>
                       </div>
                       {log.notes && <div className="row-notes"><LuMessageSquare size={14} /><span>{log.notes}</span></div>}
                     </div>

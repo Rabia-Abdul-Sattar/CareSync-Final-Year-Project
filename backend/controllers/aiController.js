@@ -235,7 +235,7 @@ When analyzing health reports or images, extract key information and provide hel
 };
 
 /* =====================================================
-📊 5. HEALTH TREND PREDICTION — Groq AI (NEW)
+📊 5. HEALTH TREND PREDICTION — Groq AI
 ===================================================== */
 export const getHealthTrendPrediction = async (req, res) => {
   try {
@@ -305,24 +305,51 @@ Respond ONLY valid JSON (no markdown, no backticks):
 };
 
 /* =====================================================
-🚨 6. EMERGENCY SMART DETECTION — Groq AI (NEW)
+🚨 6. EMERGENCY SMART DETECTION — Groq AI (UPDATED)
+   ---------------------------------------------------
+   GET /api/ai/emergency/detect            -> auto check (logged-in user's own latest logs)
+   GET /api/ai/emergency/detect/:logId     -> manual check (Alert button, family-aware)
 ===================================================== */
 export const smartEmergencyDetection = async (req, res) => {
   try {
     const userId = req.user._id;
+    const { logId } = req.params;
 
-    // Get last 3 health logs
-    const recentLogs = await HealthLog.find({ recordedBy: userId })
-      .sort({ date: -1 })
-      .limit(3)
-      .populate("familyId", "name");
+    let recentLogs;
+    let referenceFamilyId = null;
+
+    if (logId) {
+      // Manual check — triggered from a specific row's "Alert" button.
+      // Pull the last 3 logs for THAT family, not just the logged-in user,
+      // so it works correctly when checking a family member's vitals.
+      const targetLog = await HealthLog.findById(logId).populate("familyId", "name");
+      if (!targetLog) {
+        return res.status(404).json({ message: "Health log not found" });
+      }
+
+      referenceFamilyId = targetLog.familyId?._id || targetLog.familyId;
+
+      recentLogs = referenceFamilyId
+        ? await HealthLog.find({ familyId: referenceFamilyId })
+            .sort({ date: -1 })
+            .limit(3)
+            .populate("familyId", "name")
+            .populate("recordedBy", "name email")
+        : [targetLog];
+    } else {
+      // Auto check — runs right after a new vital is saved by the logged-in user.
+      recentLogs = await HealthLog.find({ recordedBy: userId })
+        .sort({ date: -1 })
+        .limit(3)
+        .populate("familyId", "name")
+        .populate("recordedBy", "name email");
+    }
 
     if (!recentLogs.length) {
       return res.status(200).json({ emergency: false, message: "No recent health logs found." });
     }
 
     const latestLog = recentLogs[0];
-    const vitals = latestLog.vitals;
 
     // Build trend data
     const vitalsData = recentLogs.map((log) => ({
@@ -359,33 +386,42 @@ Respond ONLY valid JSON (no markdown):
   "callAmbulance": <true|false>
 }`;
 
+    // callGroqAI already parses JSON internally (see helper at top of file).
     const aiResult = await callGroqAI(prompt, 0.2, 300);
 
     // If emergency detected, send alert to family
-    if (aiResult.isEmergency && latestLog.familyId) {
-      const family = await FamilyGroup.findById(latestLog.familyId._id || latestLog.familyId)
-        .populate("members", "name email");
+    const familyRef = latestLog.familyId?._id || latestLog.familyId;
+
+    if (aiResult.isEmergency && familyRef) {
+      const family = await FamilyGroup.findById(familyRef).populate("members", "name email");
 
       if (family?.members?.length) {
         const emailList = family.members.map((m) => m.email).filter(Boolean);
-        const user = await User.findById(userId).select("name");
 
-        await sendEmail({
-          email: emailList,
-          subject: `🚨 EMERGENCY ALERT — ${aiResult.emergencyLevel} — ${user?.name || "Family Member"}`,
-          html: `
-            <h2 style="color:red">🚨 AI Emergency Detection Alert</h2>
-            <p><strong>Patient:</strong> ${user?.name || "Unknown"}</p>
-            <p><strong>Level:</strong> ${aiResult.emergencyLevel}</p>
-            <p><strong>Reason:</strong> ${aiResult.reason}</p>
-            <p><strong>Immediate Action:</strong> ${aiResult.immediateAction}</p>
-            ${aiResult.callAmbulance ? "<p style='color:red;font-size:18px'><strong>⚠️ CALL AMBULANCE IMMEDIATELY</strong></p>" : ""}
-            <p><em>Powered by Groq AI — CareSync Emergency System</em></p>
-          `,
-          message: `EMERGENCY: ${aiResult.reason}. Action: ${aiResult.immediateAction}`,
-        });
+        // If this was a manual check on a specific log, use that log's
+        // recordedBy as the patient name; otherwise use the logged-in user.
+        const patientUser = logId
+          ? latestLog.recordedBy
+          : await User.findById(userId).select("name");
 
-        console.log(`🚨 Emergency alert sent to ${emailList.length} family members`);
+        if (emailList.length) {
+          await sendEmail({
+            email: emailList,
+            subject: `🚨 EMERGENCY ALERT — ${aiResult.emergencyLevel} — ${patientUser?.name || "Family Member"}`,
+            html: `
+              <h2 style="color:red">🚨 AI Emergency Detection Alert</h2>
+              <p><strong>Patient:</strong> ${patientUser?.name || "Unknown"}</p>
+              <p><strong>Level:</strong> ${aiResult.emergencyLevel}</p>
+              <p><strong>Reason:</strong> ${aiResult.reason}</p>
+              <p><strong>Immediate Action:</strong> ${aiResult.immediateAction}</p>
+              ${aiResult.callAmbulance ? "<p style='color:red;font-size:18px'><strong>⚠️ CALL AMBULANCE IMMEDIATELY</strong></p>" : ""}
+              <p><em>Powered by Groq AI — CareSync Emergency System</em></p>
+            `,
+            message: `EMERGENCY: ${aiResult.reason}. Action: ${aiResult.immediateAction}`,
+          });
+
+          console.log(`🚨 Emergency alert sent to ${emailList.length} family members`);
+        }
       }
     }
 
@@ -400,7 +436,7 @@ Respond ONLY valid JSON (no markdown):
 };
 
 /* =====================================================
-💊 7. SMART MEDICINE REMINDER — Groq AI (NEW)
+💊 7. SMART MEDICINE REMINDER — Groq AI
 ===================================================== */
 export const getSmartReminderSuggestion = async (req, res) => {
   try {
